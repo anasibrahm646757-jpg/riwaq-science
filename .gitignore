@@ -1,0 +1,8 @@
+# Keep credentials and private question banks out of the public repository.
+.env
+.env.*
+service-role-key.txt
+teacher-private/
+private-seed.sql
+*.backup
+
