@@ -212,3 +212,106 @@ revoke all on function public.rw_save_exam(uuid, jsonb) from public;
 grant execute on function public.rw_save_exam(uuid, jsonb) to authenticated;
 revoke all on function public.rw_save_exam(uuid, jsonb) from anon;
 
+
+
+-- Grade selection support (grades 1–6).
+alter table public.rw_exams add column if not exists grade smallint not null default 4 check (grade between 1 and 6);
+alter table public.rw_attempts add column if not exists student_grade smallint not null default 4 check (student_grade between 1 and 6);
+
+create or replace view public.rw_public_exams as
+select e.id, e.title, e.topic, e.description, e.duration_minutes,
+       count(q.id)::integer as question_count, e.created_at, e.grade
+from public.rw_exams e
+join public.rw_questions q on q.exam_id = e.id
+where e.is_published = true
+group by e.id;
+
+drop function if exists public.rw_submit_exam(uuid,text,jsonb);
+create function public.rw_submit_exam(
+  p_exam_id uuid, p_student_name text, p_student_grade smallint, p_answers jsonb
+)
+returns jsonb language plpgsql security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_user_id uuid := auth.uid();
+  v_name text := btrim(coalesce(p_student_name, ''));
+  v_total integer; v_score integer := 0; v_index integer;
+  v_selected integer; v_correct integer; v_option_count integer;
+  v_exam_title text; v_exam_grade smallint; v_attempt_id uuid;
+begin
+  if v_user_id is null then raise exception 'A student session is required.'; end if;
+  if char_length(v_name) < 1 or char_length(v_name) > 40 then raise exception 'Student name must be 1 to 40 characters.'; end if;
+  if p_student_grade < 1 or p_student_grade > 6 then raise exception 'Invalid student grade.'; end if;
+  if jsonb_typeof(p_answers) <> 'array' then raise exception 'Answers must be an array.'; end if;
+  select e.title, count(q.id)::integer, e.grade into v_exam_title, v_total, v_exam_grade
+  from public.rw_exams e join public.rw_questions q on q.exam_id=e.id
+  where e.id=p_exam_id and e.is_published=true group by e.id,e.title,e.grade;
+  if v_total is null or v_total=0 then raise exception 'This exam is not available.'; end if;
+  if v_exam_grade<>p_student_grade then raise exception 'This exam is not assigned to your grade.'; end if;
+  if jsonb_array_length(p_answers)<>v_total then raise exception 'Answer count does not match the exam.'; end if;
+  for v_index in 0..(v_total-1) loop
+    v_selected:=nullif(p_answers->>v_index,'null')::integer;
+    select q.answer_index,jsonb_array_length(q.options) into v_correct,v_option_count
+    from public.rw_questions q where q.exam_id=p_exam_id and q.position=v_index+1;
+    if v_correct is null then raise exception 'Exam question data is incomplete.'; end if;
+    if v_selected is not null then
+      if v_selected<0 or v_selected>=v_option_count then raise exception 'Answer is outside the allowed options.'; end if;
+      if v_selected=v_correct then v_score:=v_score+1; end if;
+    end if;
+  end loop;
+  insert into public.rw_attempts(exam_id,student_user_id,student_name,student_grade,answers,score,total)
+  values(p_exam_id,v_user_id,v_name,p_student_grade,p_answers,v_score,v_total) returning id into v_attempt_id;
+  return jsonb_build_object('attempt_id',v_attempt_id,'title',v_exam_title,'score',v_score,'total',v_total,'grade',v_exam_grade);
+end;
+$$;
+revoke all on function public.rw_submit_exam(uuid,text,smallint,jsonb) from public, anon;
+grant execute on function public.rw_submit_exam(uuid,text,smallint,jsonb) to authenticated;
+
+create or replace function public.rw_save_exam(p_exam_id uuid, p_exam_data jsonb)
+returns uuid language plpgsql security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_exam_id uuid; v_question jsonb; v_position integer:=0;
+  v_options jsonb; v_answer_index integer; v_duration integer; v_grade smallint;
+begin
+  if not public.rw_is_teacher() then raise exception 'Teacher access required.'; end if;
+  if jsonb_typeof(p_exam_data->'questions')<>'array' or jsonb_array_length(p_exam_data->'questions')<1 then
+    raise exception 'At least one question is required.';
+  end if;
+  v_duration:=coalesce((p_exam_data->>'duration_minutes')::integer,10);
+  v_grade:=coalesce((p_exam_data->>'grade')::smallint,4);
+  if v_duration<1 or v_duration>90 then raise exception 'Duration must be between 1 and 90 minutes.'; end if;
+  if v_grade<1 or v_grade>6 then raise exception 'Grade must be between 1 and 6.'; end if;
+  if p_exam_id is null then
+    insert into public.rw_exams(title,topic,description,duration_minutes,grade,is_published)
+    values(btrim(p_exam_data->>'title'),coalesce(nullif(btrim(p_exam_data->>'topic'),''),'Science · Grade 4'),
+      coalesce(p_exam_data->>'description',''),v_duration,v_grade,coalesce((p_exam_data->>'is_published')::boolean,false))
+    returning id into v_exam_id;
+  else
+    update public.rw_exams set title=btrim(p_exam_data->>'title'),
+      topic=coalesce(nullif(btrim(p_exam_data->>'topic'),''),'Science · Grade 4'),
+      description=coalesce(p_exam_data->>'description',''),duration_minutes=v_duration,
+      grade=v_grade,is_published=coalesce((p_exam_data->>'is_published')::boolean,false)
+    where id=p_exam_id returning id into v_exam_id;
+    if v_exam_id is null then raise exception 'Exam not found.'; end if;
+    delete from public.rw_questions where exam_id=v_exam_id;
+  end if;
+  for v_question in select value from jsonb_array_elements(p_exam_data->'questions') loop
+    v_position:=v_position+1; v_options:=v_question->'options';
+    v_answer_index:=(v_question->>'answerIndex')::integer;
+    if jsonb_typeof(v_options)<>'array' or jsonb_array_length(v_options)<2 or jsonb_array_length(v_options)>6 then
+      raise exception 'Each question needs between 2 and 6 options.';
+    end if;
+    if v_answer_index<0 or v_answer_index>=jsonb_array_length(v_options) then
+      raise exception 'Correct answer index is outside the options.';
+    end if;
+    insert into public.rw_questions(exam_id,position,prompt,options,answer_index,explanation)
+    values(v_exam_id,v_position,btrim(v_question->>'prompt'),v_options,v_answer_index,coalesce(v_question->>'explanation',''));
+  end loop;
+  return v_exam_id;
+end;
+$$;
+revoke all on function public.rw_save_exam(uuid,jsonb) from public, anon;
+grant execute on function public.rw_save_exam(uuid,jsonb) to authenticated;
