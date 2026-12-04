@@ -598,3 +598,16 @@ grant execute on function public.rw_teacher_list_results() to authenticated;
 grant execute on function public.rw_teacher_get_exam(uuid) to authenticated;
 grant execute on function public.rw_teacher_set_exam_published(uuid,boolean) to authenticated;
 grant execute on function public.rw_teacher_delete_exam(uuid) to authenticated;
+
+
+
+-- Remove obsolete direct-read policies; private RPCs provide teacher access.
+drop policy if exists rw_teacher_read_attempts on public.rw_attempts;
+drop policy if exists "Users can check their own teacher access" on public.rw_teacher_allowlist;
+
+-- Private function implementations must never inherit PUBLIC execution.
+revoke all on function private.rw_teacher_list_exams() from public, anon;
+revoke all on function private.rw_teacher_list_results() from public, anon;
+revoke all on function private.rw_teacher_get_exam(uuid) from public, anon;
+revoke all on function private.rw_teacher_set_exam_published(uuid,boolean) from public, anon;
+revoke all on function private.rw_teacher_delete_exam(uuid) from public, anon;
