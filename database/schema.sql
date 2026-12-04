@@ -53,7 +53,7 @@ as $$
 $$;
 
 -- Public-facing views deliberately omit answer_index and explanations.
-create or replace view public.rw_public_exams as
+create or replace view public.rw_public_exams with (security_invoker = false, security_barrier = true) as
 select e.id, e.title, e.topic, e.description, e.duration_minutes,
        count(q.id)::integer as question_count, e.created_at
 from public.rw_exams e
@@ -61,7 +61,7 @@ join public.rw_questions q on q.exam_id = e.id
 where e.is_published = true
 group by e.id;
 
-create or replace view public.rw_student_questions as
+create or replace view public.rw_student_questions with (security_invoker = false, security_barrier = true) as
 select q.id, q.exam_id, q.position, q.prompt, q.options
 from public.rw_questions q
 join public.rw_exams e on e.id = q.exam_id
@@ -224,7 +224,7 @@ revoke all on function public.rw_save_exam(uuid, jsonb) from anon;
 alter table public.rw_exams add column if not exists grade smallint not null default 4 check (grade between 1 and 6);
 alter table public.rw_attempts add column if not exists student_grade smallint not null default 4 check (student_grade between 1 and 6);
 
-create or replace view public.rw_public_exams as
+create or replace view public.rw_public_exams with (security_invoker = false, security_barrier = true) as
 select e.id, e.title, e.topic, e.description, e.duration_minutes,
        count(q.id)::integer as question_count, e.created_at, e.grade
 from public.rw_exams e
