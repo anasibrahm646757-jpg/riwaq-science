@@ -203,3 +203,28 @@ grant execute on function public.rw_teacher_list_results() to authenticated;
 grant execute on function public.rw_teacher_get_exam(uuid) to authenticated;
 grant execute on function public.rw_teacher_set_exam_published(uuid,boolean) to authenticated;
 grant execute on function public.rw_teacher_delete_exam(uuid) to authenticated;
+
+-- Editable text content for lessons, plus a starter Grade 4 Science course.
+alter table public.rw_lessons add column if not exists content text not null default '';
+alter table public.rw_lessons drop constraint if exists rw_lessons_content_length;
+alter table public.rw_lessons add constraint rw_lessons_content_length check (char_length(content)<=12000);
+
+insert into public.rw_courses(id,grade,title,subject,description,sort_order,is_published)
+values('4c000000-0000-4000-8000-000000000001',4,'مراجعة العلوم - الصف الرابع','العلوم','دروس مبسطة في الكائنات الحية واحتياجاتها والتكيف والحواس.',1,true)
+on conflict(id) do update set title=excluded.title,subject=excluded.subject,description=excluded.description,is_published=true;
+
+insert into public.rw_lessons(id,course_id,title,description,content,video_url,resource_url,duration_minutes,position,is_published)
+values
+('4c000000-0000-4000-8000-000000000011','4c000000-0000-4000-8000-000000000001','الكائنات الحية واحتياجاتها','كيف نميز الكائن الحي؟ وما الذي يحتاج إليه ليعيش؟',
+E'الكائنات الحية تشمل الإنسان والحيوان والنبات. وهي تنمو وتحتاج إلى الطاقة وتستجيب لما يحدث حولها.\n\nتحتاج معظم الكائنات الحية إلى الماء والهواء ومصدر للطاقة أو الغذاء. يحتاج النبات إلى الماء والهواء وضوء الشمس ليصنع غذاءه، بينما تحصل الحيوانات على غذائها من النباتات أو من حيوانات أخرى.\n\nالأشياء غير الحية مثل الصخور والأكواب لا تنمو ولا تتغذى ولا تقوم بعمليات الحياة. عند مقارنة أي شيئين، اسأل: هل ينمو؟ هل يحتاج إلى الغذاء أو الماء؟ هل يستجيب للبيئة؟ هذه الأسئلة تساعدك على التمييز.',
+'','',12,1,true),
+('4c000000-0000-4000-8000-000000000012','4c000000-0000-4000-8000-000000000001','التكيف والبقاء','صفات تساعد الكائن الحي على العيش في بيئته.',
+E'التكيف صفة في تركيب الكائن الحي أو سلوكه تساعده على البقاء في بيئته. تختلف التكيفات باختلاف المكان الذي يعيش فيه الكائن.\n\nقد يمتلك الحيوان فروًا كثيفًا يساعده على الاحتفاظ بالحرارة في المناطق الباردة. وقد تكون أقدام بعض الطيور مكففة لتساعدها على دفع الماء والسباحة. وتساعد الرموش الطويلة الجمل على حماية عينيه من الرمال.\n\nتتكيف النباتات أيضًا؛ فالأشواك قد تحمي النبات، والأوراق الصغيرة تقلل فقد الماء في البيئات الجافة. تذكر أن التكيف صفة تساعد أفراد النوع على العيش والتكاثر.',
+'','',15,2,true),
+('4c000000-0000-4000-8000-000000000013','4c000000-0000-4000-8000-000000000001','الحواس والاستجابة','كيف تستقبل الكائنات المعلومات من البيئة؟',
+E'تساعد الحواس الكائن الحي على جمع المعلومات من البيئة والاستجابة لها. لدى الإنسان خمس حواس أساسية: البصر والسمع والشم والتذوق واللمس.\n\nتستقبل العين الضوء، وتستقبل الأذن الأصوات، ويساعد الأنف على تمييز الروائح، ويساعد اللسان على تمييز المذاقات، ويحتوي الجلد على مستقبلات للإحساس باللمس والحرارة والبرودة.\n\nتساعد الحواس على تجنب الأخطار والعثور على الغذاء والتواصل. فعندما تسمع صوت جرس، تستقبل الأذن الصوت ثم يستجيب الجسم له.',
+'','',12,3,true),
+('4c000000-0000-4000-8000-000000000014','4c000000-0000-4000-8000-000000000001','البيئة والموطن','العلاقة بين الكائن الحي والمكان الذي يعيش فيه.',
+E'الموطن هو المكان الذي يعيش فيه الكائن الحي ويجد فيه احتياجاته الأساسية مثل الماء والغذاء والهواء والمأوى. قد يكون الموطن صحراء أو غابة أو نهرًا أو بحرًا.\n\nتعيش الأسماك في الماء وتستخدم الخياشيم للحصول على الأكسجين الذائب فيه. وتعيش بعض الحيوانات في الصحراء ولديها تكيفات تساعدها على تحمل الحرارة وقلة الماء. أما النباتات فتختلف جذورها وأوراقها بحسب البيئة التي تنمو فيها.\n\nتؤثر التغيرات في الموطن على الكائنات التي تعيش فيه. لذلك يساعد الحفاظ على الماء والهواء والتربة والموائل الطبيعية على حماية الكائنات الحية والتنوع الحيوي.',
+'','',14,4,true)
+on conflict(id) do update set title=excluded.title,description=excluded.description,content=excluded.content,video_url=excluded.video_url,resource_url=excluded.resource_url,duration_minutes=excluded.duration_minutes,is_published=true;
