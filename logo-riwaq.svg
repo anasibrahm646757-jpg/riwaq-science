@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-labelledby="title desc">
+  <title id="title">شعار رِواق</title>
+  <desc id="desc">كتاب علوم كرتوني يطلق صاروخًا صغيرًا مع نجمة وابتسامة.</desc>
+  <path d="M104 78c52-34 109-35 152 1v310c-44-36-100-37-152-3z" fill="#fffdf5" stroke="#202039" stroke-width="20" stroke-linejoin="round"/>
+  <path d="M256 79c45-36 101-34 152-1v308c-52-34-108-33-152 3z" fill="#e6f7ff" stroke="#202039" stroke-width="20" stroke-linejoin="round"/>
+  <path d="M128 133c37-17 76-17 107 0M128 177c33-14 72-15 107-1M128 221c34-14 72-15 107-1" fill="none" stroke="#6a5bdd" stroke-width="13" stroke-linecap="round"/>
+  <path d="M277 133c33-17 71-17 105 0M277 177c34-14 72-15 105-1M277 221c34-14 72-15 105-1" fill="none" stroke="#57b89b" stroke-width="13" stroke-linecap="round"/>
+  <path d="m336 248 39 79-34-7-11 37-37-79z" fill="#ff8974" stroke="#202039" stroke-width="13" stroke-linejoin="round"/>
+  <path d="m351 322 24-8-11 25z" fill="#ffd362" stroke="#202039" stroke-width="9" stroke-linejoin="round"/>
+  <circle cx="206" cy="307" r="19" fill="#ffcc59" stroke="#202039" stroke-width="10"/>
+  <path d="M190 344q18 20 38 0" fill="none" stroke="#202039" stroke-width="9" stroke-linecap="round"/>
+  <path d="m94 66 11 24 25 3-19 16 5 25-22-13-22 13 5-25-19-16 25-3z" fill="#ffd362" stroke="#202039" stroke-width="8" stroke-linejoin="round"/>
+  <path d="m404 222 8 18 20 2-15 12 4 20-17-11-17 11 4-20-15-12 20-2z" fill="#ff8974" stroke="#202039" stroke-width="7" stroke-linejoin="round"/>
+</svg>
+
