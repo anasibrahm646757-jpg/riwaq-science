@@ -204,8 +204,11 @@ grant select on public.rw_public_exams, public.rw_student_questions to anon, aut
 
 revoke all on function public.rw_is_teacher() from public;
 grant execute on function public.rw_is_teacher() to authenticated;
+revoke all on function public.rw_is_teacher() from anon;
 revoke all on function public.rw_submit_exam(uuid, text, jsonb) from public;
-grant execute on function public.rw_submit_exam(uuid, text, jsonb) to anon, authenticated;
+grant execute on function public.rw_submit_exam(uuid, text, jsonb) to authenticated;
+revoke all on function public.rw_submit_exam(uuid, text, jsonb) from anon;
 revoke all on function public.rw_save_exam(uuid, jsonb) from public;
 grant execute on function public.rw_save_exam(uuid, jsonb) to authenticated;
+revoke all on function public.rw_save_exam(uuid, jsonb) from anon;
 
