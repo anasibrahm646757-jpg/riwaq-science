@@ -664,3 +664,41 @@ returns uuid language sql security invoker set search_path = ''
 as $$ select private.rw_save_exam(p_exam_id,p_exam_data); $$;
 revoke all on function public.rw_save_exam(uuid,jsonb) from public, anon;
 grant execute on function public.rw_save_exam(uuid,jsonb) to authenticated;
+
+
+
+-- Explicitly enforce invoker wrappers in the exposed public schema.
+alter function public.rw_is_teacher() security invoker;
+alter function public.rw_teacher_list_exams() security invoker;
+alter function public.rw_teacher_list_results() security invoker;
+alter function public.rw_teacher_get_exam(uuid) security invoker;
+alter function public.rw_teacher_set_exam_published(uuid,boolean) security invoker;
+alter function public.rw_teacher_delete_exam(uuid) security invoker;
+alter function public.rw_save_exam(uuid,jsonb) security invoker;
+
+-- Retain the retired SMART-TEST records but remove their old client API access.
+do $$
+declare p record; t text;
+begin
+  for p in
+    select n.nspname,c.relname,pol.polname
+    from pg_policy pol
+    join pg_class c on c.oid=pol.polrelid
+    join pg_namespace n on n.oid=c.relnamespace
+    where n.nspname='public'
+      and c.relname = any(array['attempt_answers','exam_attempts','exams','profiles','question_keys','question_options','questions','subjects'])
+  loop
+    execute format('drop policy if exists %I on %I.%I',p.polname,p.nspname,p.relname);
+  end loop;
+  foreach t in array array['attempt_answers','exam_attempts','exams','profiles','question_keys','question_options','questions','subjects'] loop
+    if to_regclass('public.'||t) is not null then
+      execute format('revoke all on table public.%I from anon, authenticated',t);
+    end if;
+  end loop;
+  if to_regprocedure('public.get_attempt_review(uuid)') is not null then
+    revoke all on function public.get_attempt_review(uuid) from public, anon, authenticated;
+  end if;
+  if to_regprocedure('public.submit_exam_attempt(uuid,jsonb)') is not null then
+    revoke all on function public.submit_exam_attempt(uuid,jsonb) from public, anon, authenticated;
+  end if;
+end $$;
