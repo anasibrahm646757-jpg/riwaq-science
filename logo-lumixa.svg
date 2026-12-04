@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-labelledby="t d">
+<title id="t">LUMIXA — لوميكا</title><desc id="d">شعار لوميكا: كتاب مفتوح باللونين الأزرق والتركواز مع رمز تعليمي ونجمة ذهبية.</desc>
+<defs>
+ <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f4f9ff"/><stop offset="1" stop-color="#dcecff"/></linearGradient>
+ <linearGradient id="blue" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#20c8e2"/><stop offset=".55" stop-color="#1478ce"/><stop offset="1" stop-color="#102e69"/></linearGradient>
+ <linearGradient id="navy" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1d5da5"/><stop offset="1" stop-color="#10244f"/></linearGradient>
+ <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff2a3"/><stop offset="1" stop-color="#f2a900"/></linearGradient>
+ <filter id="shadow" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="12" stdDeviation="12" flood-color="#163c70" flood-opacity=".18"/></filter>
+</defs>
+<rect x="20" y="20" width="472" height="472" rx="112" fill="url(#bg)"/>
+<g filter="url(#shadow)">
+ <path d="M78 320 Q150 286 249 342 L249 421 Q158 367 78 405Z" fill="url(#navy)"/>
+ <path d="M434 320 Q362 286 263 342 L263 421 Q354 367 434 405Z" fill="url(#blue)"/>
+ <path d="M78 320 Q158 280 249 337 L256 432 Q164 376 78 405Z" fill="none" stroke="#102d5e" stroke-width="9" stroke-linejoin="round"/>
+ <path d="M434 320 Q354 280 263 337 L256 432 Q348 376 434 405Z" fill="none" stroke="#102d5e" stroke-width="9" stroke-linejoin="round"/>
+ <path d="M102 350 Q166 329 225 358 M102 375 Q166 354 225 383 M410 350 Q346 329 287 358 M410 375 Q346 354 287 383" fill="none" stroke="#bdefff" stroke-width="9" stroke-linecap="round"/>
+ <path d="M190 300 V137 Q190 105 220 90 L278 61 V274 L256 291 L234 274 V120 L220 127 V299Z" fill="url(#blue)" stroke="#123d78" stroke-width="8" stroke-linejoin="round"/>
+ <path d="M278 274 V178 Q278 147 307 132 L348 111 V272 L319 291 V169 L307 176 V300Z" fill="url(#navy)" opacity=".96"/>
+ <path d="M377 62 L392 100 L432 115 L392 130 L377 170 L362 130 L322 115 L362 100Z" fill="url(#gold)" stroke="#d18a00" stroke-width="5" stroke-linejoin="round"/>
+ <circle cx="115" cy="132" r="10" fill="#27bdd8"/><circle cx="399" cy="226" r="7" fill="#f2b51c"/>
+</g>
+</svg>
