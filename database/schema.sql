@@ -1,0 +1,211 @@
+-- Riwaq Science: schema for GitHub Pages + Supabase
+-- Run once in the Supabase SQL Editor. Do not add API secrets or passwords here.
+
+create table if not exists public.rw_teacher_allowlist (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  added_at timestamptz not null default now()
+);
+
+create table if not exists public.rw_exams (
+  id uuid primary key default gen_random_uuid(),
+  title text not null check (char_length(title) between 2 and 100),
+  topic text not null default 'Science · Grade 4' check (char_length(topic) <= 100),
+  description text not null default '' check (char_length(description) <= 220),
+  duration_minutes integer not null default 10 check (duration_minutes between 1 and 90),
+  is_published boolean not null default false,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.rw_questions (
+  id uuid primary key default gen_random_uuid(),
+  exam_id uuid not null references public.rw_exams(id) on delete cascade,
+  position integer not null check (position > 0),
+  prompt text not null check (char_length(prompt) between 1 and 1200),
+  options jsonb not null check (jsonb_typeof(options) = 'array' and jsonb_array_length(options) between 2 and 6),
+  answer_index integer not null check (answer_index >= 0),
+  explanation text not null default '' check (char_length(explanation) <= 1200),
+  unique (exam_id, position)
+);
+
+create table if not exists public.rw_attempts (
+  id uuid primary key default gen_random_uuid(),
+  exam_id uuid not null references public.rw_exams(id) on delete cascade,
+  student_user_id uuid not null,
+  student_name text not null check (char_length(student_name) between 1 and 40),
+  answers jsonb not null check (jsonb_typeof(answers) = 'array'),
+  score integer not null check (score >= 0),
+  total integer not null check (total > 0 and score <= total),
+  submitted_at timestamptz not null default now()
+);
+
+create index if not exists rw_questions_exam_order_idx on public.rw_questions(exam_id, position);
+create index if not exists rw_attempts_submitted_idx on public.rw_attempts(submitted_at desc);
+create index if not exists rw_attempts_exam_idx on public.rw_attempts(exam_id);
+
+create or replace function public.rw_is_teacher()
+returns boolean
+language sql
+stable
+security definer
+set search_path = public, pg_temp
+as $$
+  select exists (select 1 from public.rw_teacher_allowlist a where a.user_id = auth.uid());
+$$;
+
+-- Public-facing views deliberately omit answer_index and explanations.
+create or replace view public.rw_public_exams as
+select e.id, e.title, e.topic, e.description, e.duration_minutes,
+       count(q.id)::integer as question_count, e.created_at
+from public.rw_exams e
+join public.rw_questions q on q.exam_id = e.id
+where e.is_published = true
+group by e.id;
+
+create or replace view public.rw_student_questions as
+select q.id, q.exam_id, q.position, q.prompt, q.options
+from public.rw_questions q
+join public.rw_exams e on e.id = q.exam_id
+where e.is_published = true;
+
+create or replace function public.rw_submit_exam(
+  p_exam_id uuid,
+  p_student_name text,
+  p_answers jsonb
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_user_id uuid := auth.uid();
+  v_name text := btrim(coalesce(p_student_name, ''));
+  v_total integer;
+  v_score integer := 0;
+  v_index integer;
+  v_selected integer;
+  v_correct integer;
+  v_option_count integer;
+  v_exam_title text;
+  v_attempt_id uuid;
+begin
+  if v_user_id is null then raise exception 'A student session is required.'; end if;
+  if char_length(v_name) < 1 or char_length(v_name) > 40 then raise exception 'Student name must be 1 to 40 characters.'; end if;
+  if jsonb_typeof(p_answers) <> 'array' then raise exception 'Answers must be an array.'; end if;
+
+  select e.title, count(q.id)::integer into v_exam_title, v_total
+  from public.rw_exams e join public.rw_questions q on q.exam_id = e.id
+  where e.id = p_exam_id and e.is_published = true
+  group by e.id, e.title;
+  if v_total is null or v_total = 0 then raise exception 'This exam is not available.'; end if;
+  if jsonb_array_length(p_answers) <> v_total then raise exception 'Answer count does not match the exam.'; end if;
+
+  for v_index in 0..(v_total - 1) loop
+    v_selected := nullif(p_answers ->> v_index, 'null')::integer;
+    select q.answer_index, jsonb_array_length(q.options) into v_correct, v_option_count
+    from public.rw_questions q where q.exam_id = p_exam_id and q.position = v_index + 1;
+    if v_correct is null then raise exception 'Exam question data is incomplete.'; end if;
+    if v_selected is not null then
+      if v_selected < 0 or v_selected >= v_option_count then raise exception 'Answer is outside the allowed options.'; end if;
+      if v_selected = v_correct then v_score := v_score + 1; end if;
+    end if;
+  end loop;
+
+  insert into public.rw_attempts(exam_id, student_user_id, student_name, answers, score, total)
+  values (p_exam_id, v_user_id, v_name, p_answers, v_score, v_total)
+  returning id into v_attempt_id;
+  return jsonb_build_object('attempt_id', v_attempt_id, 'title', v_exam_title, 'score', v_score, 'total', v_total);
+end;
+$$;
+
+-- Atomic teacher save: edits never leave a published exam half-written.
+create or replace function public.rw_save_exam(p_exam_id uuid, p_exam_data jsonb)
+returns uuid
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_exam_id uuid;
+  v_question jsonb;
+  v_position integer := 0;
+  v_options jsonb;
+  v_answer_index integer;
+  v_duration integer;
+begin
+  if not public.rw_is_teacher() then raise exception 'Teacher access required.'; end if;
+  if jsonb_typeof(p_exam_data->'questions') <> 'array' or jsonb_array_length(p_exam_data->'questions') < 1 then
+    raise exception 'At least one question is required.';
+  end if;
+  v_duration := coalesce((p_exam_data->>'duration_minutes')::integer, 10);
+  if v_duration < 1 or v_duration > 90 then raise exception 'Duration must be between 1 and 90 minutes.'; end if;
+
+  if p_exam_id is null then
+    insert into public.rw_exams(title, topic, description, duration_minutes, is_published)
+    values (btrim(p_exam_data->>'title'), coalesce(nullif(btrim(p_exam_data->>'topic'), ''), 'Science · Grade 4'),
+            coalesce(p_exam_data->>'description', ''), v_duration, coalesce((p_exam_data->>'is_published')::boolean, false))
+    returning id into v_exam_id;
+  else
+    update public.rw_exams set
+      title = btrim(p_exam_data->>'title'),
+      topic = coalesce(nullif(btrim(p_exam_data->>'topic'), ''), 'Science · Grade 4'),
+      description = coalesce(p_exam_data->>'description', ''),
+      duration_minutes = v_duration,
+      is_published = coalesce((p_exam_data->>'is_published')::boolean, false)
+    where id = p_exam_id returning id into v_exam_id;
+    if v_exam_id is null then raise exception 'Exam not found.'; end if;
+    delete from public.rw_questions where exam_id = v_exam_id;
+  end if;
+
+  for v_question in select value from jsonb_array_elements(p_exam_data->'questions') loop
+    v_position := v_position + 1;
+    v_options := v_question->'options';
+    v_answer_index := (v_question->>'answerIndex')::integer;
+    if jsonb_typeof(v_options) <> 'array' or jsonb_array_length(v_options) < 2 or jsonb_array_length(v_options) > 6 then
+      raise exception 'Each question needs between 2 and 6 options.';
+    end if;
+    if v_answer_index < 0 or v_answer_index >= jsonb_array_length(v_options) then
+      raise exception 'Correct answer index is outside the options.';
+    end if;
+    insert into public.rw_questions(exam_id, position, prompt, options, answer_index, explanation)
+    values (v_exam_id, v_position, btrim(v_question->>'prompt'), v_options, v_answer_index, coalesce(v_question->>'explanation', ''));
+  end loop;
+  return v_exam_id;
+end;
+$$;
+
+alter table public.rw_teacher_allowlist enable row level security;
+alter table public.rw_exams enable row level security;
+alter table public.rw_questions enable row level security;
+alter table public.rw_attempts enable row level security;
+
+drop policy if exists rw_teacher_select_exams on public.rw_exams;
+create policy rw_teacher_select_exams on public.rw_exams for select to authenticated using (public.rw_is_teacher());
+drop policy if exists rw_teacher_insert_exams on public.rw_exams;
+create policy rw_teacher_insert_exams on public.rw_exams for insert to authenticated with check (public.rw_is_teacher());
+drop policy if exists rw_teacher_update_exams on public.rw_exams;
+create policy rw_teacher_update_exams on public.rw_exams for update to authenticated using (public.rw_is_teacher()) with check (public.rw_is_teacher());
+drop policy if exists rw_teacher_delete_exams on public.rw_exams;
+create policy rw_teacher_delete_exams on public.rw_exams for delete to authenticated using (public.rw_is_teacher());
+
+drop policy if exists rw_teacher_manage_questions on public.rw_questions;
+create policy rw_teacher_manage_questions on public.rw_questions for all to authenticated using (public.rw_is_teacher()) with check (public.rw_is_teacher());
+drop policy if exists rw_teacher_read_attempts on public.rw_attempts;
+create policy rw_teacher_read_attempts on public.rw_attempts for select to authenticated using (public.rw_is_teacher());
+
+revoke all on public.rw_teacher_allowlist from anon, authenticated;
+revoke all on public.rw_exams from anon, authenticated;
+revoke all on public.rw_questions from anon, authenticated;
+revoke all on public.rw_attempts from anon, authenticated;
+grant select, insert, update, delete on public.rw_exams to authenticated;
+grant select, insert, update, delete on public.rw_questions to authenticated;
+grant select on public.rw_attempts to authenticated;
+grant select on public.rw_public_exams, public.rw_student_questions to anon, authenticated;
+
+revoke all on function public.rw_is_teacher() from public;
+grant execute on function public.rw_is_teacher() to authenticated;
+revoke all on function public.rw_submit_exam(uuid, text, jsonb) from public;
+grant execute on function public.rw_submit_exam(uuid, text, jsonb) to anon, authenticated;
+revoke all on function public.rw_save_exam(uuid, jsonb) from public;
+grant execute on function public.rw_save_exam(uuid, jsonb) to authenticated;
+
