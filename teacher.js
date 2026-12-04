@@ -1,6 +1,6 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 const cfg=window.RIWAQ_CONFIG||{};
-const supabase=cfg.supabaseUrl&&cfg.supabasePublishableKey?createClient(cfg.supabaseUrl,cfg.supabasePublishableKey,{auth:{storage:window.sessionStorage,storageKey:"lumixa-teacher-session",persistSession:true,autoRefreshToken:true,detectSessionInUrl:false}}):null;
+const supabase=cfg.supabaseUrl&&cfg.supabasePublishableKey?createClient(cfg.supabaseUrl,cfg.supabasePublishableKey,{auth:{storage:window.sessionStorage,storageKey:"nebras-teacher-session",persistSession:true,autoRefreshToken:true,detectSessionInUrl:false}}):null;
 const $=s=>document.querySelector(s);
 let teacherResults=[],editingExamId=null;
 function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
