@@ -1,7 +1,5 @@
-// These are public client-side settings, not service secrets.
-// Set them to your Supabase project URL and publishable key after setup.
+// Public client configuration only. Never place service_role or secret keys here.
 window.RIWAQ_CONFIG = {
-  supabaseUrl: "",
-  supabasePublishableKey: ""
+  supabaseUrl: "https://pgaxtparyylxouvieyci.supabase.co",
+  supabasePublishableKey: "sb_publishable_o0Hn14M_EktjprmXOffTAg_fe5eXWcv"
 };
-
