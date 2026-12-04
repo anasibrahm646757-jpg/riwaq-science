@@ -4,8 +4,8 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="theme-color" content="#fff2be" />
-  <meta name="description" content="رِواق ساينس — اختبارات تدريبية ممتعة لطلاب الصف الرابع الابتدائي." />
-  <title>رِواق ساينس | اختبارات الصف الرابع</title>
+  <meta name="description" content="اختبر بذكاء – SMART TEST | منصة اختبارات وتدريب للطلاب." />
+  <title>اختبر بذكاء – SMART TEST | منصة الاختبارات</title>
   <link rel="icon" href="logo-riwaq.svg" type="image/svg+xml" />
   <style>
     :root{--ink:#20283a;--muted:#687186;--paper:#fffdf7;--cream:#fff4cf;--yellow:#ffd84d;--coral:#ff775e;--blue:#70d6ff;--mint:#8de4c1;--purple:#9b8cff;--line:#20283a;--shadow:5px 6px 0 var(--line);--round:24px}
@@ -16,7 +16,7 @@
 <body>
   <div class="wrap">
     <header class="top">
-      <a class="brand" href="#home" aria-label="رواق ساينس - الرئيسية"><img src="logo-riwaq.svg" alt="شعار رواق"><span><b>رِواق ساينس</b><small>مهمّتك الجاية: اكتشاف!</small></span></a>
+      <a class="brand" href="#home" aria-label="اختبر بذكاء - الرئيسية"><img src="logo-riwaq.svg" alt="شعار اختبر بذكاء"><span><b>اختبر بذكاء</b><small>مهمّتك الجاية: اكتشاف!</small></span></a>
       <div class="row"><span class="top-note">🚀 الصف الرابع · Science</span><button id="teacher-open" class="btn">🔐 دخول المعلم</button></div>
     </header>
     <main>
@@ -64,7 +64,7 @@
           <div class="panel"><div class="row" style="justify-content:space-between"><div><h3>نتائج الطلاب</h3><p class="tiny">هذه النتائج لا تظهر في صفحة الطالب.</p></div><button id="export-results" class="btn btn-yellow">تنزيل CSV</button></div><div class="table-wrap"><table><thead><tr><th>الاسم</th><th>الاختبار</th><th>النتيجة</th><th>الدرجة</th><th>التاريخ</th></tr></thead><tbody id="results-body"></tbody></table></div></div>
         </div>
       </section>
-      <div class="footer-line"><footer>رِواق ساينس · تعلّم، جرّب، واكتشف ✨<br><span class="tiny">تدريبات أصلية للمراجعة، وليست نسخة من كتاب المعاصر أو من أسئلته.</span></footer></div>
+      <div class="footer-line"><footer>اختبر بذكاء – SMART TEST · تعلّم، جرّب، واكتشف ✨<br><span class="tiny">تدريبات أصلية للمراجعة، وليست نسخة من كتاب المعاصر أو من أسئلته.</span></footer></div>
     </main>
   </div>
   <script src="config.js"></script>
@@ -102,7 +102,7 @@
     function cancelEdit(){editingExamId=null;$("#new-title").value="";$("#new-topic").value="";$("#new-description").value="";$("#new-duration").value="10";$("#new-questions").value="";$("#new-published").checked=true;$("#create-exam").textContent="حفظ الاختبار";$("#cancel-edit").classList.add("hidden")}
     async function toggleExam(id,published){const {error}=await supabase.from("rw_exams").update({is_published:!published}).eq("id",id);if(error){alert("تعذر تغيير حالة النشر.");return}await loadAdmin();await loadExams()}
     async function deleteExam(id){if(!confirm("حذف الاختبار وكل نتائجه المرتبطة به؟ لا يمكن التراجع عن الحذف."))return;const {error}=await supabase.from("rw_exams").delete().eq("id",id);if(error){alert("تعذر حذف الاختبار.");return}await loadAdmin();await loadExams()}
-    function exportCsv(){const rows=[["اسم الطالب","الاختبار","النتيجة","الدرجة","التاريخ"],...teacherResults.map(r=>[r.student_name,r.rw_exams?.title||"",`${r.score}/${r.total}`,`${Math.round(r.score/Math.max(1,r.total)*100)}%`,new Date(r.submitted_at).toLocaleString("ar-EG")])];const csv="\uFEFF"+rows.map(r=>r.map(v=>'"'+String(v).replaceAll('"','""')+'"').join(",")).join("\r\n");const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));a.download="riwaq-science-results.csv";a.click();URL.revokeObjectURL(a.href)}
+    function exportCsv(){const rows=[["اسم الطالب","الاختبار","النتيجة","الدرجة","التاريخ"],...teacherResults.map(r=>[r.student_name,r.rw_exams?.title||"",`${r.score}/${r.total}`,`${Math.round(r.score/Math.max(1,r.total)*100)}%`,new Date(r.submitted_at).toLocaleString("ar-EG")])];const csv="\uFEFF"+rows.map(r=>r.map(v=>'"'+String(v).replaceAll('"','""')+'"').join(",")).join("\r\n");const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));a.download="smart-test-results.csv";a.click();URL.revokeObjectURL(a.href)}
     $("#start-student").onclick=()=>{$("#student-entry").classList.remove("hidden");$("#student-name").focus()};$("#cancel-student").onclick=()=>$("#student-entry").classList.add("hidden");$("#continue-student").onclick=async()=>{studentName=$("#student-name").value.trim();if(studentName.length<1){$("#student-name").focus();return}$("#student-entry").classList.add("hidden");await loadExams()};$("#teacher-open").onclick=()=>{location.hash="teacher";show("teacher-view")};$("#teacher-back").onclick=()=>{location.hash="student";show("home-view")};$("#teacher-login-button").onclick=loginTeacher;$("#teacher-logout").onclick=async()=>{await supabase.auth.signOut();$("#teacher-dashboard").classList.add("hidden");$("#teacher-login").classList.remove("hidden");location.hash="student";show("home-view")};$("#refresh-admin").onclick=loadAdmin;$("#create-exam").onclick=createExam;$("#cancel-edit").onclick=cancelEdit;$("#export-results").onclick=exportCsv;
     document.addEventListener("click",e=>{const start=e.target.closest("[data-start-exam]");if(start)beginExam(start.dataset.startExam);const answer=e.target.closest("[data-answer]");if(answer){answers[qIndex]=Number(answer.dataset.answer);drawQuestion()}if(e.target.id==="next-q"&&qIndex<questions.length-1){qIndex++;drawQuestion()}if(e.target.id==="previous-q"&&qIndex>0){qIndex--;drawQuestion()}if(e.target.id==="finish-exam")finishExam();if(e.target.id==="back-to-tests"){show("home-view");loadExams()}const toggle=e.target.closest("[data-toggle-exam]");if(toggle)toggleExam(toggle.dataset.toggleExam,toggle.dataset.published==="true");const del=e.target.closest("[data-delete-exam]");if(del)deleteExam(del.dataset.deleteExam);const edit=e.target.closest("[data-edit-exam]");if(edit)editExam(edit.dataset.editExam)});
     if(location.hash==="#teacher")show("teacher-view");else show("home-view");window.addEventListener("hashchange",()=>{if(location.hash==="#teacher")show("teacher-view");else if(location.hash==="#student")show("home-view")});configNotice();
