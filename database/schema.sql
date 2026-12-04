@@ -408,3 +408,193 @@ grant execute on function public.rw_teacher_list_results() to authenticated;
 grant execute on function public.rw_teacher_get_exam(uuid) to authenticated;
 grant execute on function public.rw_teacher_set_exam_published(uuid,boolean) to authenticated;
 grant execute on function public.rw_teacher_delete_exam(uuid) to authenticated;
+
+
+
+-- Course library and lesson progress.
+create table if not exists public.rw_courses (
+  id uuid primary key default gen_random_uuid(),
+  grade smallint not null check (grade between 1 and 6),
+  title text not null check (char_length(title) between 2 and 120),
+  subject text not null default 'علوم' check (char_length(subject) <= 80),
+  description text not null default '' check (char_length(description) <= 500),
+  sort_order integer not null default 0,
+  is_published boolean not null default false,
+  created_at timestamptz not null default now()
+);
+create table if not exists public.rw_lessons (
+  id uuid primary key default gen_random_uuid(),
+  course_id uuid not null references public.rw_courses(id) on delete cascade,
+  title text not null check (char_length(title) between 2 and 120),
+  description text not null default '' check (char_length(description) <= 500),
+  video_url text not null default '' check (char_length(video_url) <= 1000),
+  resource_url text not null default '' check (char_length(resource_url) <= 1000),
+  duration_minutes integer not null default 0 check (duration_minutes between 0 and 600),
+  position integer not null default 1 check (position > 0),
+  is_published boolean not null default false,
+  created_at timestamptz not null default now(),
+  unique(course_id, position)
+);
+create table if not exists public.rw_lesson_progress (
+  id uuid primary key default gen_random_uuid(),
+  lesson_id uuid not null references public.rw_lessons(id) on delete cascade,
+  student_user_id uuid not null references auth.users(id) on delete cascade,
+  student_name text not null check (char_length(student_name) between 1 and 40),
+  student_grade smallint not null check (student_grade between 1 and 6),
+  watched_seconds integer not null default 0 check (watched_seconds >= 0),
+  completed boolean not null default false,
+  last_seen_at timestamptz not null default now(),
+  unique(lesson_id, student_user_id)
+);
+create index if not exists rw_lessons_course_position_idx on public.rw_lessons(course_id, position);
+create index if not exists rw_progress_student_idx on public.rw_lesson_progress(student_user_id, last_seen_at desc);
+create index if not exists rw_progress_lesson_idx on public.rw_lesson_progress(lesson_id);
+
+alter table public.rw_courses enable row level security;
+alter table public.rw_lessons enable row level security;
+alter table public.rw_lesson_progress enable row level security;
+
+drop policy if exists rw_courses_anon_select on public.rw_courses;
+create policy rw_courses_anon_select on public.rw_courses for select to anon using (is_published = true);
+drop policy if exists rw_courses_select on public.rw_courses;
+create policy rw_courses_select on public.rw_courses for select to authenticated using (is_published = true or public.rw_is_teacher());
+drop policy if exists rw_teacher_insert_courses on public.rw_courses;
+create policy rw_teacher_insert_courses on public.rw_courses for insert to authenticated with check (public.rw_is_teacher());
+drop policy if exists rw_teacher_update_courses on public.rw_courses;
+create policy rw_teacher_update_courses on public.rw_courses for update to authenticated using (public.rw_is_teacher()) with check (public.rw_is_teacher());
+drop policy if exists rw_teacher_delete_courses on public.rw_courses;
+create policy rw_teacher_delete_courses on public.rw_courses for delete to authenticated using (public.rw_is_teacher());
+
+drop policy if exists rw_lessons_anon_select on public.rw_lessons;
+create policy rw_lessons_anon_select on public.rw_lessons for select to anon using (
+  is_published = true and exists (select 1 from public.rw_courses c where c.id=rw_lessons.course_id and c.is_published=true)
+);
+drop policy if exists rw_lessons_select on public.rw_lessons;
+create policy rw_lessons_select on public.rw_lessons for select to authenticated using (
+  (is_published = true and exists (select 1 from public.rw_courses c where c.id=rw_lessons.course_id and c.is_published=true))
+  or public.rw_is_teacher()
+);
+drop policy if exists rw_teacher_insert_lessons on public.rw_lessons;
+create policy rw_teacher_insert_lessons on public.rw_lessons for insert to authenticated with check (public.rw_is_teacher());
+drop policy if exists rw_teacher_update_lessons on public.rw_lessons;
+create policy rw_teacher_update_lessons on public.rw_lessons for update to authenticated using (public.rw_is_teacher()) with check (public.rw_is_teacher());
+drop policy if exists rw_teacher_delete_lessons on public.rw_lessons;
+create policy rw_teacher_delete_lessons on public.rw_lessons for delete to authenticated using (public.rw_is_teacher());
+
+drop policy if exists rw_progress_select_own_or_teacher on public.rw_lesson_progress;
+create policy rw_progress_select_own_or_teacher on public.rw_lesson_progress for select to authenticated using (student_user_id=(select auth.uid()) or public.rw_is_teacher());
+drop policy if exists rw_student_insert_own_progress on public.rw_lesson_progress;
+create policy rw_student_insert_own_progress on public.rw_lesson_progress for insert to authenticated with check (student_user_id=(select auth.uid()));
+drop policy if exists rw_student_update_own_progress on public.rw_lesson_progress;
+create policy rw_student_update_own_progress on public.rw_lesson_progress for update to authenticated using (student_user_id=(select auth.uid())) with check (student_user_id=(select auth.uid()));
+
+revoke all on public.rw_courses, public.rw_lessons, public.rw_lesson_progress from anon;
+grant select on public.rw_courses, public.rw_lessons to anon;
+grant select, insert, update, delete on public.rw_courses, public.rw_lessons to authenticated;
+grant select, insert, update on public.rw_lesson_progress to authenticated;
+
+create or replace function public.rw_mark_lesson_progress(
+  p_lesson_id uuid, p_student_name text, p_student_grade smallint,
+  p_completed boolean default false, p_watched_seconds integer default 0
+)
+returns void language plpgsql set search_path = '' as $$
+declare v_user_id uuid := auth.uid(); v_name text := btrim(coalesce(p_student_name,''));
+begin
+  if v_user_id is null then raise exception 'A student session is required.'; end if;
+  if char_length(v_name)<1 or char_length(v_name)>40 then raise exception 'Student name must be 1 to 40 characters.'; end if;
+  if p_student_grade<1 or p_student_grade>6 then raise exception 'Invalid student grade.'; end if;
+  if p_watched_seconds<0 or p_watched_seconds>21600 then raise exception 'Invalid watch duration.'; end if;
+  if not exists(select 1 from public.rw_lessons l join public.rw_courses c on c.id=l.course_id
+    where l.id=p_lesson_id and l.is_published=true and c.is_published=true and c.grade=p_student_grade)
+  then raise exception 'Lesson is not available for this grade.'; end if;
+  insert into public.rw_lesson_progress(lesson_id,student_user_id,student_name,student_grade,watched_seconds,completed,last_seen_at)
+  values(p_lesson_id,v_user_id,v_name,p_student_grade,p_watched_seconds,coalesce(p_completed,false),now())
+  on conflict(lesson_id,student_user_id) do update set
+    student_name=excluded.student_name,student_grade=excluded.student_grade,
+    watched_seconds=greatest(public.rw_lesson_progress.watched_seconds,excluded.watched_seconds),
+    completed=public.rw_lesson_progress.completed or excluded.completed,last_seen_at=now();
+end; $$;
+revoke all on function public.rw_mark_lesson_progress(uuid,text,smallint,boolean,integer) from public, anon;
+grant execute on function public.rw_mark_lesson_progress(uuid,text,smallint,boolean,integer) to authenticated;
+
+-- Keep privileged helper implementations outside the exposed API schema.
+create schema if not exists private;
+revoke all on schema private from public;
+grant usage on schema private to authenticated;
+create or replace function private.rw_is_teacher()
+returns boolean language sql stable security definer set search_path = ''
+as $$ select exists(select 1 from public.rw_teacher_allowlist a where a.user_id=auth.uid()); $$;
+revoke all on function private.rw_is_teacher() from public, anon;
+grant execute on function private.rw_is_teacher() to authenticated;
+create or replace function public.rw_is_teacher()
+returns boolean language sql stable security invoker set search_path = ''
+as $$ select private.rw_is_teacher(); $$;
+revoke all on function public.rw_is_teacher() from public, anon;
+grant execute on function public.rw_is_teacher() to authenticated;
+
+create or replace function private.rw_teacher_list_exams()
+returns jsonb language plpgsql security definer set search_path = '' as $$
+begin
+  if not private.rw_is_teacher() then raise exception 'Teacher access required.'; end if;
+  return coalesce((select jsonb_agg(jsonb_build_object('id',e.id,'title',e.title,'topic',e.topic,'description',e.description,
+    'duration_minutes',e.duration_minutes,'is_published',e.is_published,'grade',e.grade,'created_at',e.created_at,
+    'question_count',(select count(*) from public.rw_questions q where q.exam_id=e.id)) order by e.created_at desc)
+    from public.rw_exams e),'[]'::jsonb);
+end; $$;
+create or replace function private.rw_teacher_list_results()
+returns jsonb language plpgsql security definer set search_path = '' as $$
+begin
+  if not private.rw_is_teacher() then raise exception 'Teacher access required.'; end if;
+  return coalesce((select jsonb_agg(jsonb_build_object('id',a.id,'student_name',a.student_name,'student_grade',a.student_grade,
+    'score',a.score,'total',a.total,'submitted_at',a.submitted_at,'exam_title',e.title) order by a.submitted_at desc)
+    from public.rw_attempts a left join public.rw_exams e on e.id=a.exam_id),'[]'::jsonb);
+end; $$;
+create or replace function private.rw_teacher_get_exam(p_exam_id uuid)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare v_exam jsonb; v_questions jsonb;
+begin
+  if not private.rw_is_teacher() then raise exception 'Teacher access required.'; end if;
+  select to_jsonb(e) into v_exam from public.rw_exams e where e.id=p_exam_id;
+  if v_exam is null then raise exception 'Exam not found.'; end if;
+  select coalesce(jsonb_agg(jsonb_build_object('position',q.position,'prompt',q.prompt,'options',q.options,
+    'answer_index',q.answer_index,'explanation',q.explanation) order by q.position),'[]'::jsonb)
+    into v_questions from public.rw_questions q where q.exam_id=p_exam_id;
+  return jsonb_build_object('exam',v_exam,'questions',v_questions);
+end; $$;
+create or replace function private.rw_teacher_set_exam_published(p_exam_id uuid,p_is_published boolean)
+returns boolean language plpgsql security definer set search_path = '' as $$
+begin
+  if not private.rw_is_teacher() then raise exception 'Teacher access required.'; end if;
+  update public.rw_exams set is_published=p_is_published where id=p_exam_id;
+  if not found then raise exception 'Exam not found.'; end if;
+  return true;
+end; $$;
+create or replace function private.rw_teacher_delete_exam(p_exam_id uuid)
+returns boolean language plpgsql security definer set search_path = '' as $$
+begin
+  if not private.rw_is_teacher() then raise exception 'Teacher access required.'; end if;
+  delete from public.rw_exams where id=p_exam_id;
+  if not found then raise exception 'Exam not found.'; end if;
+  return true;
+end; $$;
+grant execute on function private.rw_teacher_list_exams() to authenticated;
+grant execute on function private.rw_teacher_list_results() to authenticated;
+grant execute on function private.rw_teacher_get_exam(uuid) to authenticated;
+grant execute on function private.rw_teacher_set_exam_published(uuid,boolean) to authenticated;
+grant execute on function private.rw_teacher_delete_exam(uuid) to authenticated;
+
+create or replace function public.rw_teacher_list_exams()
+returns jsonb language sql security invoker set search_path = '' as $$ select private.rw_teacher_list_exams(); $$;
+create or replace function public.rw_teacher_list_results()
+returns jsonb language sql security invoker set search_path = '' as $$ select private.rw_teacher_list_results(); $$;
+create or replace function public.rw_teacher_get_exam(p_exam_id uuid)
+returns jsonb language sql security invoker set search_path = '' as $$ select private.rw_teacher_get_exam(p_exam_id); $$;
+create or replace function public.rw_teacher_set_exam_published(p_exam_id uuid,p_is_published boolean)
+returns boolean language sql security invoker set search_path = '' as $$ select private.rw_teacher_set_exam_published(p_exam_id,p_is_published); $$;
+create or replace function public.rw_teacher_delete_exam(p_exam_id uuid)
+returns boolean language sql security invoker set search_path = '' as $$ select private.rw_teacher_delete_exam(p_exam_id); $$;
+grant execute on function public.rw_teacher_list_exams() to authenticated;
+grant execute on function public.rw_teacher_list_results() to authenticated;
+grant execute on function public.rw_teacher_get_exam(uuid) to authenticated;
+grant execute on function public.rw_teacher_set_exam_published(uuid,boolean) to authenticated;
+grant execute on function public.rw_teacher_delete_exam(uuid) to authenticated;
