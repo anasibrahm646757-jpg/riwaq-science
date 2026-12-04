@@ -1,11 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-labelledby="title desc">
-<title id="title">LUMIXA – لوميكا</title>
-<desc id="desc">شعار لوميكا: حرف L هندسي داخل شكل كتاب مفتوح بألوان الأزرق والتركواز.</desc>
+<title id="title">NEBRAS – نِبراس</title><desc id="desc">شعار نِبراس: كتاب مفتوح مع شعاع أزرق وعلامة صح خضراء.</desc>
 <rect x="20" y="20" width="472" height="472" rx="112" fill="#edf5ff" stroke="#14243a" stroke-width="18"/>
 <path d="M92 150q82-38 164 14v214q-82-52-164-14z" fill="#fff" stroke="#173b67" stroke-width="17" stroke-linejoin="round"/>
 <path d="M420 150q-82-38-164 14v214q82-52 164-14z" fill="#dceaff" stroke="#173b67" stroke-width="17" stroke-linejoin="round"/>
 <path d="M119 207q48-17 103 5M119 253q48-17 103 5M289 212q50-22 104-5M289 258q50-22 104-5" fill="none" stroke="#78aee8" stroke-width="12" stroke-linecap="round"/>
 <path d="M256 115v-45M236 92l20-22 20 22" fill="none" stroke="#249b70" stroke-width="15" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M226 330V200h38v95h70v35z" fill="#173b67"/>
-<circle cx="403" cy="105" r="13" fill="#249b70"/>
+<path d="m299 335 34 34 73-83" fill="none" stroke="#249b70" stroke-width="24" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="111" cy="106" r="13" fill="#78aee8"/><circle cx="403" cy="105" r="13" fill="#249b70"/>
 </svg>
