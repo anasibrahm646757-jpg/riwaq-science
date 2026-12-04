@@ -53,7 +53,7 @@ as $$
 $$;
 
 -- Public-facing views deliberately omit answer_index and explanations.
-create or replace view public.rw_public_exams with (security_invoker = false, security_barrier = true) as
+create or replace view public.rw_public_exams with (security_invoker = true, security_barrier = true) as
 select e.id, e.title, e.topic, e.description, e.duration_minutes,
        count(q.id)::integer as question_count, e.created_at
 from public.rw_exams e
@@ -61,7 +61,7 @@ join public.rw_questions q on q.exam_id = e.id
 where e.is_published = true
 group by e.id;
 
-create or replace view public.rw_student_questions with (security_invoker = false, security_barrier = true) as
+create or replace view public.rw_student_questions with (security_invoker = true, security_barrier = true) as
 select q.id, q.exam_id, q.position, q.prompt, q.options
 from public.rw_questions q
 join public.rw_exams e on e.id = q.exam_id
@@ -224,7 +224,7 @@ revoke all on function public.rw_save_exam(uuid, jsonb) from anon;
 alter table public.rw_exams add column if not exists grade smallint not null default 4 check (grade between 1 and 6);
 alter table public.rw_attempts add column if not exists student_grade smallint not null default 4 check (student_grade between 1 and 6);
 
-create or replace view public.rw_public_exams with (security_invoker = false, security_barrier = true) as
+create or replace view public.rw_public_exams with (security_invoker = true, security_barrier = true) as
 select e.id, e.title, e.topic, e.description, e.duration_minutes,
        count(q.id)::integer as question_count, e.created_at, e.grade
 from public.rw_exams e
@@ -321,3 +321,90 @@ end;
 $$;
 revoke all on function public.rw_save_exam(uuid,jsonb) from public, anon;
 grant execute on function public.rw_save_exam(uuid,jsonb) to authenticated;
+
+
+
+-- Student reads are column-limited and restricted to published exams.
+drop policy if exists rw_public_read_published_exams on public.rw_exams;
+create policy rw_public_read_published_exams on public.rw_exams
+  for select to anon, authenticated using (is_published = true);
+drop policy if exists rw_public_read_published_questions on public.rw_questions;
+create policy rw_public_read_published_questions on public.rw_questions
+  for select to anon, authenticated using (
+    exists (select 1 from public.rw_exams e where e.id = rw_questions.exam_id and e.is_published = true)
+  );
+
+revoke all on public.rw_teacher_allowlist, public.rw_exams, public.rw_questions, public.rw_attempts from anon, authenticated;
+grant select (id, title, topic, description, duration_minutes, is_published, created_at, grade)
+  on public.rw_exams to anon, authenticated;
+grant select (id, exam_id, position, prompt, options)
+  on public.rw_questions to anon, authenticated;
+grant select on public.rw_public_exams, public.rw_student_questions to anon, authenticated;
+
+-- Teacher-only RPCs. Every function checks the allowlist before accessing private data.
+create or replace function public.rw_teacher_list_exams()
+returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
+begin
+  if not public.rw_is_teacher() then raise exception 'Teacher access required.'; end if;
+  return coalesce((select jsonb_agg(jsonb_build_object(
+    'id',e.id,'title',e.title,'topic',e.topic,'description',e.description,
+    'duration_minutes',e.duration_minutes,'is_published',e.is_published,
+    'grade',e.grade,'created_at',e.created_at,
+    'question_count',(select count(*) from public.rw_questions q where q.exam_id=e.id)
+  ) order by e.created_at desc) from public.rw_exams e), '[]'::jsonb);
+end; $$;
+
+create or replace function public.rw_teacher_list_results()
+returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
+begin
+  if not public.rw_is_teacher() then raise exception 'Teacher access required.'; end if;
+  return coalesce((select jsonb_agg(jsonb_build_object(
+    'id',a.id,'student_name',a.student_name,'student_grade',a.student_grade,
+    'score',a.score,'total',a.total,'submitted_at',a.submitted_at,'exam_title',e.title
+  ) order by a.submitted_at desc) from public.rw_attempts a
+  left join public.rw_exams e on e.id=a.exam_id), '[]'::jsonb);
+end; $$;
+
+create or replace function public.rw_teacher_get_exam(p_exam_id uuid)
+returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
+declare v_exam jsonb; v_questions jsonb;
+begin
+  if not public.rw_is_teacher() then raise exception 'Teacher access required.'; end if;
+  select to_jsonb(e) into v_exam from public.rw_exams e where e.id=p_exam_id;
+  if v_exam is null then raise exception 'Exam not found.'; end if;
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'position',q.position,'prompt',q.prompt,'options',q.options,
+    'answer_index',q.answer_index,'explanation',q.explanation
+  ) order by q.position),'[]'::jsonb) into v_questions
+  from public.rw_questions q where q.exam_id=p_exam_id;
+  return jsonb_build_object('exam',v_exam,'questions',v_questions);
+end; $$;
+
+create or replace function public.rw_teacher_set_exam_published(p_exam_id uuid,p_is_published boolean)
+returns boolean language plpgsql security definer set search_path = public, pg_temp as $$
+begin
+  if not public.rw_is_teacher() then raise exception 'Teacher access required.'; end if;
+  update public.rw_exams set is_published=p_is_published where id=p_exam_id;
+  if not found then raise exception 'Exam not found.'; end if;
+  return true;
+end; $$;
+
+create or replace function public.rw_teacher_delete_exam(p_exam_id uuid)
+returns boolean language plpgsql security definer set search_path = public, pg_temp as $$
+begin
+  if not public.rw_is_teacher() then raise exception 'Teacher access required.'; end if;
+  delete from public.rw_exams where id=p_exam_id;
+  if not found then raise exception 'Exam not found.'; end if;
+  return true;
+end; $$;
+
+revoke all on function public.rw_teacher_list_exams() from public, anon;
+revoke all on function public.rw_teacher_list_results() from public, anon;
+revoke all on function public.rw_teacher_get_exam(uuid) from public, anon;
+revoke all on function public.rw_teacher_set_exam_published(uuid,boolean) from public, anon;
+revoke all on function public.rw_teacher_delete_exam(uuid) from public, anon;
+grant execute on function public.rw_teacher_list_exams() to authenticated;
+grant execute on function public.rw_teacher_list_results() to authenticated;
+grant execute on function public.rw_teacher_get_exam(uuid) to authenticated;
+grant execute on function public.rw_teacher_set_exam_published(uuid,boolean) to authenticated;
+grant execute on function public.rw_teacher_delete_exam(uuid) to authenticated;
