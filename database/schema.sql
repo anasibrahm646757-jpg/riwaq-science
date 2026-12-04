@@ -179,6 +179,12 @@ alter table public.rw_exams enable row level security;
 alter table public.rw_questions enable row level security;
 alter table public.rw_attempts enable row level security;
 
+drop policy if exists rw_public_read_published_exams on public.rw_exams;
+drop policy if exists rw_public_read_published_questions on public.rw_questions;
+
+-- Students read only curated views that omit answer keys.
+revoke all on public.rw_teacher_allowlist, public.rw_exams, public.rw_questions, public.rw_attempts from anon;
+
 drop policy if exists rw_teacher_select_exams on public.rw_exams;
 create policy rw_teacher_select_exams on public.rw_exams for select to authenticated using (public.rw_is_teacher());
 drop policy if exists rw_teacher_insert_exams on public.rw_exams;
