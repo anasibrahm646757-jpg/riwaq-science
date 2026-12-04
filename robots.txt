@@ -1,0 +1,5 @@
+User-agent: *
+Allow: /
+Disallow: /teacher.html
+
+Sitemap: https://anasibrahm646757-jpg.github.io/riwaq-science/sitemap.xml
